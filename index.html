@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>2D Гонки</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+  body { background:#111; font-family:'Segoe UI',Arial,sans-serif; color:#fff; overflow:hidden; touch-action:none; }
+  #game { display:block; width:100vw; height:100vh; background:#222; }
+
+  .hud { position:fixed; top:8px; left:8px; right:8px; display:flex; justify-content:space-between; pointer-events:none; font-weight:bold; text-shadow:0 2px 4px #000; z-index:10; }
+  .hud div { background:rgba(0,0,0,.45); padding:6px 12px; border-radius:10px; font-size:14px; }
+
+  #controls {
+    position:fixed; bottom:0; left:0; right:0; height:150px;
+    display:none; justify-content:space-between; align-items:flex-end;
+    padding:12px; z-index:30; pointer-events:none;
+  }
+  #controls.show { display:flex; }
+  .btn {
+    pointer-events:auto; touch-action:none;
+    background:rgba(255,255,255,.15); border:2px solid rgba(255,255,255,.4);
+    border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:28px; font-weight:bold; color:#fff; transition:background .08s, transform .08s;
+  }
+  .btn.on { background:rgba(255,255,255,.45); transform:scale(0.94); }
+  #leftBtn, #rightBtn { width:80px; height:80px; }
+  #gasBtn   { width:92px; height:92px; background:rgba(0,200,80,.35);  border-color:#0f8; font-size:16px; }
+  #brakeBtn { width:80px; height:80px; background:rgba(220,40,40,.35); border-color:#f55; font-size:14px; }
+  .side { display:flex; gap:10px; align-items:flex-end; }
+  .leftSide { display:flex; gap:10px; }
+
+  #overlay {
+    position:fixed; inset:0; background:rgba(8,10,18,.96);
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:flex-start; padding:14px; overflow-y:auto; z-index:20;
+  }
+  #overlay.hidden { display:none; }
+  h1 { font-size:26px; margin:6px 0 4px; letter-spacing:1px; background:linear-gradient(90deg,#0ff,#0f8,#ff0); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .coins { color:#ffd54a; font-size:17px; margin-bottom:10px; font-weight:bold; }
+  .coins .dia { color:#7ff; }
+  .tabs { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; justify-content:center; }
+  .tab { background:#233; border:1px solid #456; padding:8px 14px; border-radius:10px; font-size:13px; cursor:pointer; }
+  .tab.active { background:#0a7; border-color:#0f8; color:#fff; }
+  .panel { width:100%; max-width:520px; flex:1; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(105px,1fr)); gap:8px; }
+  .card { background:#1c2430; border:2px solid #2e3d50; border-radius:10px; padding:8px; text-align:center; font-size:11px; cursor:pointer; transition:.15s; }
+  .card.sel { border-color:#0f8; background:#123a2a; }
+  .card.locked { opacity:.45; }
+  .card.secret { background:#2a1a3a; border-color:#a0f; }
+  .card.secret.locked { opacity:.6; filter:blur(1px); }
+  .card.newyear { background:linear-gradient(135deg,#0a3a2a,#1a5a4a); border-color:#ffd54a; }
+  .card.afk { background:linear-gradient(135deg,#2a2a4a,#1a1a2a); border-color:#7ff; }
+  .card .em { font-size:26px; display:block; margin-bottom:2px; }
+  .card .nm { font-weight:bold; font-size:11px; line-height:1.2; }
+  .card .st { color:#8ab; font-size:10px; }
+  .card .pr { color:#ffd54a; font-size:11px; font-weight:bold; }
+  .upg { display:flex; flex-direction:column; gap:8px; }
+  .upgRow { background:#1c2430; border:1px solid #2e3d50; border-radius:10px; padding:10px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .upgRow b { font-size:13px; }
+  .bar { height:8px; background:#0d131b; border-radius:4px; overflow:hidden; flex:1; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,#0f8,#0ff); }
+  button.buy { background:#0a7; border:none; color:#fff; padding:8px 12px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer; }
+  button.buy:disabled { background:#333; color:#777; }
+
+  #playBtn {
+    background:linear-gradient(90deg,#0a7,#0f8); border:none; color:#012;
+    font-weight:900; font-size:20px; padding:14px 50px; border-radius:30px;
+    cursor:pointer; box-shadow:0 6px 20px rgba(0,255,140,.4);
+    margin:8px 0 12px; pointer-events:auto;
+  }
+  #playBtn.hidden { display:none; }
+
+  #toast {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    background:rgba(0,0,0,.88); padding:16px 24px; border-radius:12px;
+    font-weight:bold; z-index:40; display:none; text-align:center; border:1px solid #0f8;
+    pointer-events:none; max-width:80vw;
+  }
+  .ach { background:#1c2430; border:1px solid #2e3d50; border-radius:10px; padding:10px; margin-bottom:8px; }
+  .ach.done { border-color:#ffd54a; background:#2a2410; }
+  .ach b { color:#ffd54a; }
+  .ach small { color:#8ab; display:block; margin-top:2px; }
+
+  .casinoWrap { width:100%; max-width:520px; flex:1; display:flex; flex-direction:column; gap:10px; }
+  .casinoHeader { display:flex; align-items:center; gap:10px; margin-bottom:4px; }
+  .backBtn {
+    background:#334; border:1px solid #567; color:#fff; padding:8px 14px;
+    border-radius:10px; font-size:13px; cursor:pointer; font-weight:bold;
+  }
+  .backBtn:active { background:#456; }
+  .casinoTitle { font-size:20px; font-weight:900; color:#ffd54a; }
+  .casinoInfo { background:#1c2430; border:1px solid #2e3d50; border-radius:10px; padding:10px; font-size:13px; color:#8ab; text-align:center; line-height:1.5; }
+  .casinoInfo b { color:#ffd54a; }
+  .betRow { display:flex; gap:8px; align-items:center; justify-content:center; margin:6px 0; flex-wrap:wrap; }
+  .betRow input {
+    width:110px; padding:10px; border-radius:10px; border:2px solid #2e3d50;
+    background:#0d131b; color:#7ff; font-weight:bold; font-size:16px; text-align:center;
+    outline:none;
+  }
+  .betRow button.chip {
+    background:#1c2430; border:1px solid #2e3d50; color:#fff; padding:8px 12px;
+    border-radius:10px; font-weight:bold; font-size:12px; cursor:pointer;
+  }
+  .betRow button.chip:active { background:#2e3d50; }
+
+  .reelBox {
+    background:#0d131b; border:3px solid #2e3d50; border-radius:16px;
+    padding:12px; display:flex; gap:10px; justify-content:center;
+    box-shadow:inset 0 0 30px rgba(0,0,0,.6);
+  }
+  .reel {
+    width:84px; height:96px; background:#1c2430; border-radius:12px;
+    border:2px solid #2e3d50; display:flex; align-items:center; justify-content:center;
+    font-size:46px; position:relative; overflow:hidden;
+    box-shadow:inset 0 0 20px rgba(0,0,0,.5);
+  }
+  .spinBtn {
+    background:linear-gradient(135deg,#c0392b,#e74c3c); border:none; color:#fff;
+    font-weight:900; font-size:20px; padding:16px; border-radius:14px;
+    cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.4); transition:transform .08s;
+  }
+  .spinBtn:active { transform:scale(0.96); }
+  .spinBtn:disabled { opacity:.5; cursor:not-allowed; }
+
+  .casinoResult { text-align:center; font-size:16px; font-weight:bold; min-height:26px; margin-top:6px; }
+  .casinoResult.win { color:#0f8; }
+  .casinoResult.lose{ color:#f55; }
+  .casinoResult.jackpot{ color:#ffd54a; }
+
+  .chancesBox { background:#16202b; border:1px solid #2e3d50; border-radius:12px; padding:12px; margin-top:8px; }
+  .chancesBox h3 { font-size:15px; color:#7ff; margin-bottom:8px; text-align:center; }
+  .chanceRow { display:flex; align-items:center; justify-content:space-between; padding:6px 4px; border-bottom:1px dashed #2e3d50; font-size:14px; }
+  .chanceRow:last-child { border-bottom:none; }
+  .chanceRow .f { font-size:22px; }
+  .chanceRow .p { color:#ffd54a; font-weight:bold; }
+  .chanceRow.secret .f { color:#a0f; }
+  .chanceRow.secret .p { color:#a0f; }
+  .chanceRow.lose .f { color:#f55; }
+  .chanceRow.lose .p { color:#f55; }
+
+  .exchangeBox { background:#16202b; border:1px solid #2e3d50; border-radius:12px; padding:12px; margin-top:8px; }
+  .exchangeBox h3 { font-size:15px; color:#7ff; margin-bottom:8px; text-align:center; }
+  .exchangeRow { display:flex; align-items:center; gap:8px; justify-content:center; margin:6px 0; flex-wrap:wrap; }
+  .exchangeRow input {
+    width:100px; padding:10px; border-radius:10px; border:2px solid #2e3d50;
+    background:#0d131b; color:#ffd54a; font-weight:bold; font-size:16px; text-align:center; outline:none;
+  }
+  .exchangeRow button {
+    background:#0a7; border:none; color:#fff; padding:10px 14px; border-radius:10px;
+    font-weight:bold; font-size:13px; cursor:pointer;
+  }
+  .exchangeRow button:active { background:#0f8; }
+  .exchangeRow button:disabled { background:#333; color:#777; cursor:not-allowed; }
+  .rateInfo { font-size:12px; color:#8ab; text-align:center; margin-top:6px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud">
+  <div>⏱ <span id="hudTime">120</span> с</div>
+  <div>🏁 <span id="hudDist">0</span> м</div>
+  <div>🪙 <span id="hudCoins">0</span> · 💎 <span id="hudDiamonds">0</span></div>
+</div>
+
+<div id="controls">
+  <div class="leftSide">
+    <div class="btn" id="leftBtn">◀</div>
+    <div class="btn" id="rightBtn">▶</div>
+  </div>
+  <div class="side">
+    <div class="btn" id="brakeBtn">ТОРМ</div>
+    <div class="btn" id="gasBtn">ГАЗ</div>
+  </div>
+</div>
+
+<div id="overlay">
+  <h1>🏎️ 2D ГОНКИ</h1>
+  <div class="coins">
+    🪙 <span id="menuCoins">0</span> &nbsp;|&nbsp;
+    <span class="dia">💎 <span id="menuDiamonds">0</span></span> &nbsp;|&nbsp;
+    Рекорд: <span id="menuBest">0</span> м
+  </div>
+  <button id="playBtn">▶ ИГРАТЬ</button>
+  <div class="tabs">
+    <div class="tab active" data-tab="cars">🚗 Машины</div>
+    <div class="tab" data-tab="maps">🗺️ Карты</div>
+    <div class="tab" data-tab="upgrade">🔧 Прокачка</div>
+    <div class="tab" data-tab="ach">🏆 Достижения</div>
+    <div class="tab" data-tab="casino">🎰 Казино</div>
+  </div>
+  <div class="panel" id="panel"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ================= НАГРАДЫ ЗА КАРТЫ ================= */
+/* Индексы:
+   0..19  — обычные карты (20 шт)
+   20     — Новый год
+   21     — Секретная
+   22     — АФК
+*/
+const MAP_REWARDS = [
+  130, 200, 300, 500, 550, 600, 800, 1000, 1300, 1450,
+  1500, 1700, 1800, 2000, 2100, 2200, 2300, 2600, 3000,
+  1500,  // 19 — Ферма (последняя обычная)
+  4000,  // 20 — Новый год
+  1500,  // 21 — Секретная
+  0      // 22 — АФК (награда за финиш = 0, только по метрам)
+];
+
+const RACE_DURATION = 120;
+const DIAMOND_TO_COINS = 30;
+const SECRET_CHANCE = 0.10;
+const SECRET_REWARD = 100;
+const LOSE_CHANCE = 0.60;
+
+const MAPS = [
+  {name:"Пустыня",   bg1:"#e8c07a", bg2:"#c99a4e", road:"#5a4a3a", line:"#ffe9a8", speed:1.0,
+   obstacles:["🪨","🌵","🐍"]},
+  {name:"Лес",       bg1:"#2e6b3a", bg2:"#1c4426", road:"#4a4a4a", line:"#cfe", speed:1.0,
+   obstacles:["🌲","🪵","🐗"]},
+  {name:"Снег",      bg1:"#cfe6f5", bg2:"#9bc0d8", road:"#6a7a8a", line:"#fff", speed:1.0,
+   obstacles:["⛄","🧊","🛷"]},
+  {name:"Ночь",      bg1:"#0d1226", bg2:"#070a18", road:"#2a2f3a", line:"#ff0", speed:1.1,
+   obstacles:["🚧","🦇","🛸"]},
+  {name:"Закат",     bg1:"#ff8a5c", bg2:"#c94f6d", road:"#3a2f3a", line:"#ffd", speed:1.0,
+   obstacles:["🌵","🪨","🚚"]},
+  {name:"Город",     bg1:"#3a3f55", bg2:"#23273a", road:"#555",   line:"#fff", speed:1.0,
+   obstacles:["🚗","🚌","🚦"]},
+  {name:"Побережье", bg1:"#5ac8e0", bg2:"#2a8aa8", road:"#b0a070", line:"#fff", speed:1.0,
+   obstacles:["🌴","🦀","🐠"]},
+  {name:"Каньон",    bg1:"#b85c38", bg2:"#7a3420", road:"#4a3a30", line:"#ffe", speed:1.1,
+   obstacles:["🪨","🌵","🦅"]},
+  {name:"Космос",    bg1:"#14142e", bg2:"#06060f", road:"#333355", line:"#0ff", speed:1.2,
+   obstacles:["🛸","☄️","👽"]},
+  {name:"Осень",     bg1:"#b07030", bg2:"#6a4018", road:"#4a4038", line:"#ffd", speed:1.0,
+   obstacles:["🍂","🌳","🍁"]},
+  {name:"Джунгли",   bg1:"#1a6a3a", bg2:"#0a3a1a", road:"#3a3a2a", line:"#af8", speed:1.1,
+   obstacles:["🐍","🌴","🦍"]},
+  {name:"Лава",      bg1:"#5a1010", bg2:"#2a0505", road:"#3a2a2a", line:"#ff6", speed:1.3,
+   obstacles:["🔥","🌋","💀"]},
+  {name:"Арктика",   bg1:"#a8d8f0", bg2:"#6a9ab8", road:"#5a6a7a", line:"#fff", speed:1.0,
+   obstacles:["🧊","⛄","🐧"]},
+  {name:"Трасса",    bg1:"#3a7a3a", bg2:"#1a4a1a", road:"#444",   line:"#fff", speed:1.1,
+   obstacles:["🚧","🏁","🚗"]},
+  {name:"Подземелье",bg1:"#2a2a3a", bg2:"#15151f", road:"#3a3a4a", line:"#f0f", speed:1.1,
+   obstacles:["💀","🕷️","👻"]},
+  {name:"Радуга",    bg1:"#ff5ac8", bg2:"#5a8aff", road:"#444",   line:"#fff", speed:1.0,
+   obstacles:["🌈","☁️","🦄"]},
+  {name:"Вулкан",    bg1:"#4a2a1a", bg2:"#1a0a05", road:"#2a2020", line:"#f80", speed:1.3,
+   obstacles:["🌋","🔥","💀"]},
+  {name:"Сакура",    bg1:"#ffb0c8", bg2:"#c86a8a", road:"#5a4a5a", line:"#fff", speed:1.0,
+   obstacles:["🌸","🎋","🪨"]},
+  {name:"Неон",      bg1:"#12002a", bg2:"#05000f", road:"#2a1a4a", line:"#0ff", speed:1.2,
+   obstacles:["⚡","🛸","💠"]},
+  {name:"Ферма",     bg1:"#d8b060", bg2:"#a07a30", road:"#5a4a3a", line:"#fff", speed:1.0,
+   obstacles:["🐄","🚜","🐖"]},
+  {name:"🎄 Новый год", bg1:"#0a3a2a", bg2:"#1a5a4a", road:"#2a3a3a", line:"#ffd54a", speed:1.1,
+   obstacles:["🎄","🎁","⛄"]},
+];
+
+const SECRET_MAP = {
+  name:"🤫 Секретная",
+  bg1:"#1a0a2a", bg2:"#05010f", road:"#2a1a3a", line:"#f0f", speed:1.4,
+  obstacles:["👾","👻","👽"],
+  isSecret:true, reward:1500
+};
+
+const AFK_MAP = {
+  name:"💤 АФК",
+  bg1:"#2a2a4a", bg2:"#1a1a2a", road:"#3a3a5a", line:"#7ff", speed:1.0,
+  obstacles:[],          // НЕТ ПРЕПЯТСТВИЙ
+  isAFK:true,
+  reward:0,              // за финиш не даём
+  coinEvery:20,          // 1 монета за каждые 20 метров
+  duration:120
+};
+
+const NEW_YEAR_INDEX = 20;
+const SECRET_INDEX = 21;
+const AFK_INDEX = 22;
+
+const CAR_EMOJIS = ["🚗","🚙","🚕","🚓","🏎️","🚐","🛻","🚚","🚜","🏍️","🛵","🚲","🚂","🚀","🛸","🚤","⛵","🛩️","🦼","🛴","🚔","🚖","🚘","🚍","🚎","🚒","🚑","🚐","🛻","🏎️","🚗","🚙","🚕","🚓","🏎️","🚐","🛻","🚚","🚜","🏍️","🛵","🚲","🚂","🚀","🛸","🚤","⛵","🛩️","🦼","🛴"];
+const CAR_COLORS = ["#e74c3c","#3498db","#2ecc71","#f1c40f","#9b59b6","#e67e22","#1abc9c","#ecf0f1","#34495e","#ff6b9d"];
+
+const CARS = [];
+for (let i=0;i<50;i++){
+  const tier = Math.floor(i/10);
+  const base = 3 + tier*1.5 + (i%10)*0.15;
+  const price = i===0 ? 0 : Math.round(50 + i*45 + tier*180);
+  CARS.push({
+    id:i,
+    name: (["Хэтч","Седан","Купе","Спорт","Турбо","Гипер","Монстр","Ракета","Кибер","Легенда"][i%10]) + " " + (Math.floor(i/10)+1),
+    emoji: CAR_EMOJIS[i],
+    color: CAR_COLORS[i%CAR_COLORS.length],
+    baseSpeed: base,
+    baseHandling: 3 + (i%5)*0.6 - tier*0.2,
+    price
+  });
+}
+
+const ACHIEVEMENTS = [
+  {id:"first",    name:"Первый заезд",       desc:"Проведи первую гонку",              test:s=>s.races>=1},
+  {id:"win",      name:"Первая победа",      desc:"Заверши заезд без аварии",           test:s=>s.wins>=1},
+  {id:"dist500",  name:"500 метров",         desc:"Проедь 500 м за раз",               test:s=>s.best>=500},
+  {id:"dist1000", name:"1000 метров",        desc:"Проедь 1000 м за раз",              test:s=>s.best>=1000},
+  {id:"dist3000", name:"Марафонец",          desc:"Проедь 3000 м за раз",              test:s=>s.best>=3000},
+  {id:"rich",     name:"Богач",              desc:"Накопи 1000 монет",                 test:s=>s.totalCoins>=1000},
+  {id:"cars5",    name:"Автолюбитель",       desc:"Купи 5 машин",                      test:s=>s.carsOwned>=5},
+  {id:"cars15",   name:"Коллекционер",       desc:"Купи 15 машин",                     test:s=>s.carsOwned>=15},
+  {id:"maps5",    name:"Путешественник",     desc:"Открой 5 карт",                     test:s=>s.mapsOwned>=5},
+  {id:"upgMax",   name:"Тюнинг-мастер",      desc:"Прокачай параметр до максимума",    test:s=>s.maxUpgrade>=10},
+  {id:"sixmaps",  name:"Покоритель карт",    desc:"Пройди заезд на 6 разных картах",   test:s=>s.completedMaps.length>=6, unlocksSecret:true},
+  {id:"secret",   name:"Хранитель тайны",    desc:"Открой секретную карту",            test:s=>s.secretUnlocked},
+];
+
+let state = {
+  coins: 0, diamonds: 0, best: 0, totalCoins: 0, races: 0, wins: 0,
+  carsOwned: 1, mapsOwned: 1, maxUpgrade: 0,
+  ownedCars: [0], ownedMaps: [0],
+  selectedCar: 0, selectedMap: 0,
+  carUpgrades: { "0": {speed:0, handling:0, brake:0} },
+  achievements: [],
+  completedMaps: [],
+  secretUnlocked: false,
+  casinoBet: 1
+};
+
+function migrateState(){
+  if(state.upgrades && !state.carUpgrades){
+    state.carUpgrades = {};
+    state.carUpgrades[String(state.selectedCar)] = {
+      speed: state.upgrades.speed || 0,
+      handling: state.upgrades.handling || 0,
+      brake: state.upgrades.brake || 0
+    };
+    delete state.upgrades;
+  }
+  if(!state.carUpgrades) state.carUpgrades = {};
+  const key = String(state.selectedCar);
+  if(!state.carUpgrades[key]) state.carUpgrades[key] = {speed:0, handling:0, brake:0};
+  state.ownedCars.forEach(id=>{
+    const k = String(id);
+    if(!state.carUpgrades[k]) state.carUpgrades[k] = {speed:0, handling:0, brake:0};
+  });
+}
+
+function load(){
+  try{
+    const s = localStorage.getItem("racer2d");
+    if(s){
+      const d = JSON.parse(s);
+      state = Object.assign(state, d);
+      if(!Array.isArray(state.completedMaps)) state.completedMaps = [];
+      if(typeof state.diamonds !== "number") state.diamonds = 0;
+    }
+  }catch(e){}
+  migrateState();
+}
+function save(){
+  const key = String(state.selectedCar);
+  if(!state.carUpgrades[key]) state.carUpgrades[key] = {speed:0, handling:0, brake:0};
+  localStorage.setItem("racer2d", JSON.stringify(state));
+}
+load();
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let W=0,H=0;
+function resize(){ W=canvas.width=innerWidth; H=canvas.height=innerHeight; }
+resize(); addEventListener("resize",resize);
+
+let playing = false;
+let lastTime = 0;
+let distance = 0;
+let speed = 0;
+let steer = 0;
+let carX = 0;
+let obstacles = [];
+let roadOffset = 0;
+let timeLeft = RACE_DURATION;
+let coinsThisRun = 0;
+let lastCoinDistance = 0;
+let onShoulder = false;
+let shoulderFactor = 1;
+
+/* ================= УПРАВЛЕНИЕ ================= */
+const keys = {left:false,right:false,gas:false,brake:false};
+
+function bindBtn(id, key){
+  const el = document.getElementById(id);
+  let active = false;
+  const press = (e)=>{ e.preventDefault(); e.stopPropagation(); if(active) return; active=true; keys[key]=true; el.classList.add("on"); };
+  const release = (e)=>{ if(e){e.preventDefault();e.stopPropagation();} if(!active) return; active=false; keys[key]=false; el.classList.remove("on"); };
+  el.addEventListener("pointerdown", press);
+  el.addEventListener("pointerup", release);
+  el.addEventListener("pointercancel", release);
+  el.addEventListener("pointerleave", release);
+  el.addEventListener("touchstart", press, {passive:false});
+  el.addEventListener("touchend", release, {passive:false});
+  el.addEventListener("touchcancel", release, {passive:false});
+  el.addEventListener("mousedown", press);
+  el.addEventListener("mouseup", release);
+  el.addEventListener("mouseleave", release);
+}
+
+bindBtn("leftBtn","left");
+bindBtn("rightBtn","right");
+bindBtn("gasBtn","gas");
+bindBtn("brakeBtn","brake");
+
+addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft")  keys.left=true;
+  if(e.key==="ArrowRight") keys.right=true;
+  if(e.key==="ArrowUp")    keys.gas=true;
+  if(e.key==="ArrowDown")  keys.brake=true;
+});
+addEventListener("keyup",e=>{
+  if(e.key==="ArrowLeft")  keys.left=false;
+  if(e.key==="ArrowRight") keys.right=false;
+  if(e.key==="ArrowUp")    keys.gas=false;
+  if(e.key==="ArrowDown")  keys.brake=false;
+});
+
+/* ================= МЕНЮ ================= */
+const overlay = document.getElementById("overlay");
+const panel = document.getElementById("panel");
+const playBtn = document.getElementById("playBtn");
+const controls = document.getElementById("controls");
+let currentTab = "cars";
+
+function updateMenu(){
+  document.getElementById("menuCoins").textContent = state.coins;
+  document.getElementById("menuDiamonds").textContent = state.diamonds;
+  document.getElementById("menuBest").textContent  = state.best;
+  document.getElementById("hudCoins").textContent  = state.coins;
+  document.getElementById("hudDiamonds").textContent = state.diamonds;
+}
+
+function renderPanel(){
+  panel.innerHTML = "";
+  if(currentTab==="cars")    renderCars();
+  if(currentTab==="maps")    renderMaps();
+  if(currentTab==="upgrade") renderUpgrades();
+  if(currentTab==="ach")     renderAch();
+  if(currentTab==="casino")  renderCasino();
+  updateMenu();
+}
+
+function renderCars(){
+  const g = document.createElement("div"); g.className="grid";
+  CARS.forEach(c=>{
+    const owned = state.ownedCars.includes(c.id);
+    const sel   = state.selectedCar===c.id;
+    const card = document.createElement("div");
+    card.className = "card" + (sel?" sel":"") + (owned?"":" locked");
+    const up = state.carUpgrades[String(c.id)] || {speed:0,handling:0,brake:0};
+    const totalUp = up.speed + up.handling + up.brake;
+    card.innerHTML = `<span class="em" style="filter:drop-shadow(0 0 6px ${c.color})">${c.emoji}</span>
+      <div class="nm">${c.name}</div>
+      <div class="st">Скор ${c.baseSpeed.toFixed(1)} · Ур. ${totalUp}</div>
+      <div class="pr">${owned? (sel?"✔ Выбрана":"Выбрать") : "🪙 "+c.price}</div>`;
+    card.onclick = ()=>{
+      if(owned){
+        state.selectedCar = c.id;
+        if(!state.carUpgrades[String(c.id)]) state.carUpgrades[String(c.id)] = {speed:0,handling:0,brake:0};
+        save(); renderPanel();
+      }
+      else if(state.coins >= c.price){
+        state.coins -= c.price;
+        state.ownedCars = state.ownedCars.includes(c.id)? state.ownedCars : [...state.ownedCars, c.id];
+        state.carsOwned = state.ownedCars.length;
+        state.selectedCar = c.id;
+        state.carUpgrades[String(c.id)] = {speed:0, handling:0, brake:0};
+        save(); renderPanel(); toast("Куплена машина: "+c.name); checkAchievements();
+      } else toast("Не хватает монет!");
+    };
+    g.appendChild(card);
+  });
+  panel.appendChild(g);
+}
+
+function renderMaps(){
+  const g = document.createElement("div"); g.className="grid";
+  MAPS.forEach((m,i)=>{
+    const owned = state.ownedMaps.includes(i);
+    const sel   = state.selectedMap===i;
+    let price;
+    if(i === 0) price = 0;
+    else if(i === NEW_YEAR_INDEX) price = 5000;
+    else price = Math.round(120 + i*90);
+
+    const reward = MAP_REWARDS[i];
+    const card = document.createElement("div");
+    card.className = "card" + (sel?" sel":"") + (owned?"":" locked");
+    if(i === NEW_YEAR_INDEX) card.classList.add("newyear");
+    card.style.background = `linear-gradient(135deg, ${m.bg1}, ${m.bg2})`;
+    card.innerHTML = `<span class="em">${i===NEW_YEAR_INDEX ? "🎄" : m.obstacles[0]}</span>
+      <div class="nm">${m.name}</div>
+      <div class="st">+${reward}🪙 · 2 мин</div>
+      <div class="pr">${owned? (sel?"✔ Выбрана":"Выбрать") : "🪙 "+price}</div>`;
+    card.onclick = ()=>{
+      if(owned){ state.selectedMap = i; save(); renderPanel(); }
+      else if(state.coins >= price){
+        state.coins -= price;
+        state.ownedMaps = state.ownedMaps.includes(i)? state.ownedMaps : [...state.ownedMaps, i];
+        state.mapsOwned = state.ownedMaps.length;
+        state.selectedMap = i;
+        save(); renderPanel(); toast("Открыта карта: "+m.name); checkAchievements();
+      } else toast("Не хватает монет!");
+    };
+    g.appendChild(card);
+  });
+
+  // Секретная
+  const secOwned = state.ownedMaps.includes(SECRET_INDEX);
+  const secSel   = state.selectedMap===SECRET_INDEX;
+  const secCard = document.createElement("div");
+  secCard.className = "card secret" + (secSel?" sel":"") + (secOwned?"":" locked");
+  secCard.style.background = state.secretUnlocked
+    ? `linear-gradient(135deg, ${SECRET_MAP.bg1}, ${SECRET_MAP.bg2})`
+    : `linear-gradient(135deg,#1a0a2a,#05010f)`;
+  if(state.secretUnlocked){
+    secCard.innerHTML = `<span class="em">🤫</span>
+      <div class="nm">${SECRET_MAP.name}</div>
+      <div class="st">+${SECRET_MAP.reward}🪙 · 2 мин</div>
+      <div class="pr">${secOwned? (secSel?"✔ Выбрана":"Выбрать") : "🪙 5000"}</div>`;
+  } else {
+    secCard.innerHTML = `<span class="em">❓</span>
+      <div class="nm">???</div>
+      <div class="st">Секрет</div>
+      <div class="pr">Пройди 6 карт</div>`;
+  }
+  secCard.onclick = ()=>{
+    if(!state.secretUnlocked){ toast("🤫 Пройди заезд на 6 разных картах!"); return; }
+    if(secOwned){ state.selectedMap = SECRET_INDEX; save(); renderPanel(); }
+    else if(state.coins >= 5000){
+      state.coins -= 5000;
+      state.ownedMaps = [...state.ownedMaps, SECRET_INDEX];
+      state.mapsOwned = state.ownedMaps.length;
+      state.selectedMap = SECRET_INDEX;
+      save(); renderPanel(); toast("Открыта секретная карта 🤫"); checkAchievements();
+    } else toast("Нужно 5000 🪙");
+  };
+  g.appendChild(secCard);
+
+  // АФК
+  const afkOwned = state.ownedMaps.includes(AFK_INDEX);
+  const afkSel   = state.selectedMap===AFK_INDEX;
+  const afkCard = document.createElement("div");
+  afkCard.className = "card afk" + (afkSel?" sel":"") + (afkOwned?"":" locked");
+  afkCard.style.background = `linear-gradient(135deg, ${AFK_MAP.bg1}, ${AFK_MAP.bg2})`;
+  afkCard.innerHTML = `<span class="em">💤</span>
+    <div class="nm">${AFK_MAP.name}</div>
+    <div class="st">+1🪙/20м · без препятствий</div>
+    <div class="pr">${afkOwned? (afkSel?"✔ Выбрана":"Выбрать") : "🪙 7777"}</div>`;
+  afkCard.onclick = ()=>{
+    if(afkOwned){ state.selectedMap = AFK_INDEX; save(); renderPanel(); }
+    else if(state.coins >= 7777){
+      state.coins -= 7777;
+      state.ownedMaps = [...state.ownedMaps, AFK_INDEX];
+      state.mapsOwned = state.ownedMaps.length;
+      state.selectedMap = AFK_INDEX;
+      save(); renderPanel(); toast("Открыта карта: "+AFK_MAP.name); checkAchievements();
+    } else toast("Нужно 7777 🪙");
+  };
+  g.appendChild(afkCard);
+
+  panel.appendChild(g);
+}
+
+function getCurrentUpgrades(){
+  const key = String(state.selectedCar);
+  if(!state.carUpgrades[key]) state.carUpgrades[key] = {speed:0, handling:0, brake:0};
+  return state.carUpgrades[key];
+}
+
+function renderUpgrades(){
+  const car = CARS[state.selectedCar];
+  const up = getCurrentUpgrades();
+
+  const head = document.createElement("div");
+  head.className = "casinoInfo";
+  head.style.marginBottom = "10px";
+  head.innerHTML = `🔧 Прокачка для: <b>${car.emoji} ${car.name}</b><br>
+    У каждой машины своя прокачка — выбери машину во вкладке «Машины».`;
+  panel.appendChild(head);
+
+  const names = {speed:"Двигатель", handling:"Управление", brake:"Тормоза"};
+  const maxLvl = 10;
+  const div = document.createElement("div"); div.className="upg";
+  for(const k in up){
+    const lvl = up[k];
+    const cost = Math.round(80 * Math.pow(1.45, lvl));
+    const row = document.createElement("div"); row.className="upgRow";
+    row.innerHTML = `<b>${names[k]}</b>
+      <div class="bar"><i style="width:${lvl/maxLvl*100}%"></i></div>
+      <span style="font-size:12px;color:#ffd54a">${lvl}/${maxLvl}</span>`;
+    const btn = document.createElement("button");
+    btn.className="buy";
+    btn.textContent = lvl>=maxLvl? "MAX" : "🪙 "+cost;
+    btn.disabled = lvl>=maxLvl;
+    btn.onclick = ()=>{
+      if(state.coins >= cost && up[k]<maxLvl){
+        state.coins -= cost; up[k]++;
+        state.maxUpgrade = Math.max(state.maxUpgrade, up[k]);
+        save(); renderPanel(); checkAchievements();
+      } else if(up[k]>=maxLvl) toast("Уже максимум!");
+      else toast("Не хватает монет!");
+    };
+    row.appendChild(btn);
+    div.appendChild(row);
+  }
+  panel.appendChild(div);
+}
+
+function renderAch(){
+  ACHIEVEMENTS.forEach(a=>{
+    const done = state.achievements.includes(a.id);
+    const div = document.createElement("div");
+    div.className = "ach" + (done?" done":"");
+    div.innerHTML = `<b>${done?"🏆":"🔒"} ${a.name}</b><small>${a.desc}</small>`;
+    panel.appendChild(div);
+  });
+}
+
+/* ================= КАЗИНО ================= */
+const FRUITS = [
+  {key:"apple",  emoji:"🍎", label:"Яблоко"},
+  {key:"orange", emoji:"🍊", label:"Апельсин"},
+  {key:"lemon",  emoji:"🍋", label:"Лимон"},
+  {key:"grape",  emoji:"🍇", label:"Виноград"},
+  {key:"melon",  emoji:"🍉", label:"Арбуз"},
+];
+
+let reelSpinning = false;
+
+function renderCasino(){
+  const wrap = document.createElement("div");
+  wrap.className = "casinoWrap";
+
+  const header = document.createElement("div");
+  header.className = "casinoHeader";
+  const back = document.createElement("button");
+  back.className = "backBtn";
+  back.textContent = "← На главную";
+  back.onclick = ()=>{
+    currentTab = "cars";
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    document.querySelector('.tab[data-tab="cars"]').classList.add("active");
+    renderPanel();
+  };
+  const title = document.createElement("div");
+  title.className = "casinoTitle";
+  title.textContent = "🎰 ФРУКТОВОЕ КАЗИНО";
+  header.appendChild(back);
+  header.appendChild(title);
+  wrap.appendChild(header);
+
+  const info = document.createElement("div");
+  info.className = "casinoInfo";
+  info.innerHTML = `Ставки в <b>💎</b> (1 💎 = 30 🪙)<br>
+    3 разных — проигрыш · 2 одинаковых — <b>×2</b> · 3 одинаковых — <b>×3</b><br>
+    Твой баланс: <b>${state.coins} 🪙</b> · <b>${state.diamonds} 💎</b>`;
+  wrap.appendChild(info);
+
+  const betRow = document.createElement("div");
+  betRow.className = "betRow";
+  const betLabel = document.createElement("span");
+  betLabel.textContent = "Ставка (💎):";
+  betLabel.style.fontSize = "13px"; betLabel.style.color = "#8ab";
+  const betInput = document.createElement("input");
+  betInput.type = "number";
+  betInput.min = "1";
+  betInput.step = "1";
+  betInput.value = state.casinoBet || 1;
+  betInput.id = "casinoBetInput";
+  const chips = [1, 2, 5, 10];
+  betRow.appendChild(betLabel);
+  betRow.appendChild(betInput);
+  chips.forEach(c=>{
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = c + " 💎";
+    b.onclick = ()=>{ betInput.value = c; state.casinoBet = c; save(); };
+    betRow.appendChild(b);
+  });
+  wrap.appendChild(betRow);
+
+  const reelBox = document.createElement("div");
+  reelBox.className = "reelBox";
+  for(let i=0;i<3;i++){
+    const r = document.createElement("div");
+    r.className = "reel";
+    r.id = "reel"+i;
+    r.textContent = "🍎";
+    reelBox.appendChild(r);
+  }
+  wrap.appendChild(reelBox);
+
+  const spinBtn = document.createElement("button");
+  spinBtn.className = "spinBtn";
+  spinBtn.id = "spinBtn";
+  spinBtn.textContent = "🎰 КРУТИТЬ";
+  spinBtn.onclick = ()=> spinReels(betInput);
+  wrap.appendChild(spinBtn);
+
+  const result = document.createElement("div");
+  result.className = "casinoResult";
+  result.id = "casinoResult";
+  wrap.appendChild(result);
+
+  const ch = document.createElement("div");
+  ch.className = "chancesBox";
+  ch.innerHTML = `<h3>📊 Шансы</h3>`;
+
+  const r1 = document.createElement("div");
+  r1.className = "chanceRow lose";
+  r1.innerHTML = `<span class="f">❌</span><span>3 разных фрукта — проигрыш</span><span class="p">${(LOSE_CHANCE*100).toFixed(0)}%</span>`;
+  ch.appendChild(r1);
+
+  const r2 = document.createElement("div");
+  r2.className = "chanceRow";
+  r2.innerHTML = `<span class="f">🍎🍎🍊</span><span>2 одинаковых — выигрыш ×2</span><span class="p">18%</span>`;
+  ch.appendChild(r2);
+
+  const r3 = document.createElement("div");
+  r3.className = "chanceRow";
+  r3.innerHTML = `<span class="f">🍎🍎🍎</span><span>3 одинаковых — выигрыш ×3</span><span class="p">12%</span>`;
+  ch.appendChild(r3);
+
+  const secretRow = document.createElement("div");
+  secretRow.className = "chanceRow secret";
+  secretRow.innerHTML = `<span class="f">❓</span>
+    <span>Секретный шанс</span>
+    <span class="p">???</span>`;
+  ch.appendChild(secretRow);
+  wrap.appendChild(ch);
+
+  const ex = document.createElement("div");
+  ex.className = "exchangeBox";
+  ex.innerHTML = `<h3>💱 Обмен валют</h3>`;
+
+  const row1 = document.createElement("div");
+  row1.className = "exchangeRow";
+  const in1 = document.createElement("input");
+  in1.type = "number"; in1.min = "1"; in1.step = "1"; in1.value = "1";
+  const btn1 = document.createElement("button");
+  btn1.textContent = "Купить 💎 (30🪙 = 1💎)";
+  btn1.onclick = ()=>{
+    const n = parseInt(in1.value, 10) || 0;
+    if(n <= 0){ toast("Введите число"); return; }
+    const cost = n * DIAMOND_TO_COINS;
+    if(state.coins < cost){ toast("Не хватает монет (нужно "+cost+")"); return; }
+    state.coins -= cost;
+    state.diamonds += n;
+    save(); updateMenu();
+    toast("Куплено "+n+" 💎 за "+cost+" 🪙");
+    refreshCasinoInfo();
+  };
+  row1.appendChild(in1); row1.appendChild(btn1);
+  ex.appendChild(row1);
+
+  const row2 = document.createElement("div");
+  row2.className = "exchangeRow";
+  const in2 = document.createElement("input");
+  in2.type = "number"; in2.min = "1"; in2.step = "1"; in2.value = "1";
+  const btn2 = document.createElement("button");
+  btn2.textContent = "Продать 💎 (1💎 = 30🪙)";
+  btn2.onclick = ()=>{
+    const n = parseInt(in2.value, 10) || 0;
+    if(n <= 0){ toast("Введите число"); return; }
+    if(state.diamonds < n){ toast("Не хватает алмазов (у тебя "+state.diamonds+")"); return; }
+    state.diamonds -= n;
+    const gain = n * DIAMOND_TO_COINS;
+    state.coins += gain;
+    state.totalCoins += gain;
+    save(); updateMenu();
+    toast("Продано "+n+" 💎 за "+gain+" 🪙");
+    refreshCasinoInfo();
+  };
+  row2.appendChild(in2); row2.appendChild(btn2);
+  ex.appendChild(row2);
+
+  const rate = document.createElement("div");
+  rate.className = "rateInfo";
+  rate.textContent = "Курс: 1 💎 = 30 🪙 (в обе стороны)";
+  ex.appendChild(rate);
+  wrap.appendChild(ex);
+
+  panel.appendChild(wrap);
+}
+
+function refreshCasinoInfo(){
+  const info = document.querySelector(".casinoInfo");
+  if(info) info.innerHTML = `Ставки в <b>💎</b> (1 💎 = 30 🪙)<br>
+    3 разных — проигрыш · 2 одинаковых — <b>×2</b> · 3 одинаковых — <b>×3</b><br>
+    Твой баланс: <b>${state.coins} 🪙</b> · <b>${state.diamonds} 💎</b>`;
+}
+
+function pickSpin(){
+  const r = Math.random();
+  if(r < SECRET_CHANCE){
+    return {type:"secret", symbols:["7️⃣","7️⃣","7️⃣"]};
+  }
+  const rest = r - SECRET_CHANCE;
+  const normalized = rest / (1 - SECRET_CHANCE);
+  if(normalized < LOSE_CHANCE){
+    const shuffled = [...FRUITS].sort(()=>Math.random()-0.5);
+    return {type:"lose", symbols:[shuffled[0].emoji, shuffled[1].emoji, shuffled[2].emoji]};
+  }
+  const winPart = (normalized - LOSE_CHANCE) / (1 - LOSE_CHANCE);
+  if(winPart < 0.4){
+    const f = FRUITS[Math.floor(Math.random()*FRUITS.length)];
+    return {type:"triple", symbols:[f.emoji, f.emoji, f.emoji], fruit:f};
+  } else {
+    const a = FRUITS[Math.floor(Math.random()*FRUITS.length)];
+    let b;
+    do { b = FRUITS[Math.floor(Math.random()*FRUITS.length)]; } while(b.key === a.key);
+    const pos = Math.floor(Math.random()*3);
+    const sym = [a.emoji, a.emoji, a.emoji];
+    sym[pos] = b.emoji;
+    return {type:"pair", symbols:sym, fruit:a, odd:b};
+  }
+}
+
+function spinReels(betInput){
+  if(reelSpinning) return;
+  const bet = parseInt(betInput.value, 10) || 0;
+  const resultEl = document.getElementById("casinoResult");
+  if(bet <= 0){ resultEl.className="casinoResult lose"; resultEl.textContent="⚠ Введите ставку больше 0 💎"; return; }
+  if(bet > state.diamonds){ resultEl.className="casinoResult lose"; resultEl.textContent="⚠ Недостаточно 💎 (у тебя "+state.diamonds+")"; return; }
+
+  state.casinoBet = bet;
+  reelSpinning = true;
+
+  const spinBtn = document.getElementById("spinBtn");
+  spinBtn.disabled = true;
+  resultEl.className = "casinoResult";
+  resultEl.textContent = "Крутится...";
+
+  const outcome = pickSpin();
+  const allEmojis = FRUITS.map(f=>f.emoji).concat(["7️⃣"]);
+  const reels = [document.getElementById("reel0"), document.getElementById("reel1"), document.getElementById("reel2")];
+
+  reels.forEach((reel, idx)=>{
+    let ticks = 0;
+    const totalTicks = 25 + idx*8;
+    const interval = setInterval(()=>{
+      ticks++;
+      reel.textContent = allEmojis[Math.floor(Math.random()*allEmojis.length)];
+      if(ticks >= totalTicks){
+        clearInterval(interval);
+        reel.textContent = outcome.symbols[idx];
+        if(idx === 2){
+          finishSpin(outcome, bet, resultEl, spinBtn);
+        }
+      }
+    }, 50 + idx*10);
+  });
+}
+
+function finishSpin(outcome, bet, resultEl, spinBtn){
+  reelSpinning = false;
+  spinBtn.disabled = false;
+
+  if(outcome.type === "secret"){
+    state.coins += SECRET_REWARD;
+    state.totalCoins += SECRET_REWARD;
+    resultEl.className = "casinoResult jackpot";
+    resultEl.textContent = `7️⃣7️⃣7️⃣ СЕКРЕТНЫЙ ШАНС! +${SECRET_REWARD} 🪙`;
+  }
+  else if(outcome.type === "lose"){
+    state.diamonds -= bet;
+    resultEl.className = "casinoResult lose";
+    resultEl.textContent = `${outcome.symbols.join(" ")} — ПРОИГРЫШ −${bet} 💎`;
+  }
+  else if(outcome.type === "pair"){
+    state.diamonds += bet;
+    resultEl.className = "casinoResult win";
+    resultEl.textContent = `${outcome.symbols.join(" ")} — 2 в ряд! ПОБЕДА ×2: +${bet} 💎`;
+  }
+  else if(outcome.type === "triple"){
+    state.diamonds += bet*2;
+    resultEl.className = "casinoResult win";
+    resultEl.textContent = `${outcome.symbols.join(" ")} — 3 в ряд! ДЖЕКПОТ ×3: +${bet*2} 💎`;
+  }
+
+  save();
+  updateMenu();
+  refreshCasinoInfo();
+}
+
+/* ================= ДОСТИЖЕНИЯ ================= */
+function checkAchievements(){
+  let newOnes = [];
+  let unlockedSecret = false;
+  ACHIEVEMENTS.forEach(a=>{
+    if(!state.achievements.includes(a.id) && a.test(state)){
+      state.achievements.push(a.id);
+      state.coins += 100;
+      state.totalCoins += 100;
+      newOnes.push(a.name);
+      if(a.unlocksSecret) unlockedSecret = true;
+    }
+  });
+  if(unlockedSecret && !state.secretUnlocked){
+    state.secretUnlocked = true;
+    toast("🤫 СЕКРЕТНАЯ КАРТА ОТКРЫТА!");
+  }
+  if(newOnes.length){
+    save();
+    toast("🏆 Достижение: "+newOnes.join(", ")+" (+100🪙)");
+  }
+}
+
+document.querySelectorAll(".tab").forEach(t=>{
+  t.onclick = ()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    t.classList.add("active");
+    currentTab = t.dataset.tab;
+    renderPanel();
+  };
+});
+
+function toast(msg){
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.style.display = "block";
+  clearTimeout(el._t);
+  el._t = setTimeout(()=>el.style.display="none", 2200);
+}
+
+/* ================= СТАРТ / ФИНИШ ================= */
+playBtn.onclick = ()=>{
+  if(playing) return;
+  startRace();
+};
+
+function getSelectedMapData(){
+  if(state.selectedMap === SECRET_INDEX) return SECRET_MAP;
+  if(state.selectedMap === AFK_INDEX) return AFK_MAP;
+  return MAPS[state.selectedMap];
+}
+function getSelectedMapIndex(){ return state.selectedMap; }
+
+function getMapReward(){
+  const i = getSelectedMapIndex();
+  if(i === SECRET_INDEX) return SECRET_MAP.reward;
+  if(i === AFK_INDEX) return AFK_MAP.reward;
+  return MAP_REWARDS[i];
+}
+
+function startRace(){
+  overlay.classList.add("hidden");
+  controls.classList.add("show");
+  playing = true;
+  distance = 0; speed = 0; steer = 0; carX = 0;
+  obstacles = []; roadOffset = 0;
+  coinsThisRun = 0;
+  lastCoinDistance = 0;
+  onShoulder = false;
+  shoulderFactor = 1;
+  const m = getSelectedMapData();
+  timeLeft = m.duration || RACE_DURATION;
+  document.getElementById("hudTime").textContent = Math.ceil(timeLeft);
+  document.getElementById("hudDist").textContent = 0;
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function endRace(crashed){
+  playing = false;
+  controls.classList.remove("show");
+  state.races++;
+  let reward = 0;
+
+  const mapIdx = getSelectedMapIndex();
+  if(!crashed){
+    reward = getMapReward();
+    state.coins += reward;
+    state.totalCoins += reward;
+
+    if(!state.completedMaps.includes(mapIdx)){
+      state.completedMaps.push(mapIdx);
+    }
+    state.wins++;
+  }
+  if(distance > state.best) state.best = Math.floor(distance);
+  save();
+  checkAchievements();
+  showResult(crashed, reward);
+}
+
+function showResult(crashed, reward){
+  overlay.classList.remove("hidden");
+  playBtn.classList.remove("hidden");
+  panel.innerHTML = `<div style="text-align:center;padding:20px">
+    <h1>${crashed? "💥 АВАРИЯ!" : "🏆 ФИНИШ!"}</h1>
+    <p style="font-size:18px;margin:10px 0">Дистанция: <b>${Math.floor(distance)} м</b></p>
+    <p style="font-size:14px;color:#8ab">Монет за метры: +${coinsThisRun} 🪙</p>
+    <p style="font-size:18px;margin:10px 0;color:#ffd54a">Награда за заезд: +${reward} 🪙</p>
+    <p style="font-size:14px;color:#8ab">Рекорд: ${state.best} м</p>
+    <p style="font-size:12px;color:#8ab;margin-top:8px">Пройдено карт: ${state.completedMaps.length} / 6 для секрета</p>
+    <button class="backBtn" id="backToMain" style="margin-top:14px">← На главную</button>
+  </div>`;
+  const backBtn = document.getElementById("backToMain");
+  if(backBtn){
+    backBtn.onclick = ()=>{
+      currentTab = "cars";
+      document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+      document.querySelector('.tab[data-tab="cars"]').classList.add("active");
+      renderPanel();
+    };
+  }
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  document.querySelector('.tab[data-tab="maps"]').classList.add("active");
+  currentTab = "maps";
+  overlay.appendChild(panel);
+  updateMenu();
+}
+
+/* ================= ИГРОВОЙ ЦИКЛ ================= */
+function loop(t){
+  if(!playing) return;
+  const dt = Math.min(0.05, (t-lastTime)/1000);
+  lastTime = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function getCarStats(){
+  const c = CARS[state.selectedCar];
+  const up = state.carUpgrades[String(state.selectedCar)] || {speed:0,handling:0,brake:0};
+  return {
+    spd: c.baseSpeed + up.speed*0.8,
+    hnd: c.baseHandling + up.handling*0.5,
+    brk: 2 + up.brake*0.5
+  };
+}
+
+function spawnObstacle(){
+  const map = getSelectedMapData();
+  if(!map.obstacles || map.obstacles.length === 0) return; // АФК — без препятствий
+  const emoji = map.obstacles[Math.floor(Math.random()*map.obstacles.length)];
+  const lane = (Math.random()*1.6 - 0.8);
+  const size = (emoji.match(/[\u{1F300}-\u{1FAFF}]/u)) ? 30 + Math.random()*12 : 34;
+  obstacles.push({ x: lane, y: -60, emoji: emoji, size: size });
+}
+
+function update(dt){
+  const map = getSelectedMapData();
+  const st = getCarStats();
+  let maxSpeed = st.spd * 12 * map.speed;
+
+  timeLeft -= dt;
+  document.getElementById("hudTime").textContent = Math.max(0, Math.ceil(timeLeft));
+  if(timeLeft <= 0){ endRace(false); return; }
+
+  const shoulderLimit = 0.65;
+  onShoulder = state.selectedMap >= 1 && Math.abs(carX) > shoulderLimit;
+
+  if(onShoulder){
+    shoulderFactor += (0.55 - shoulderFactor) * Math.min(1, dt*3);
+  } else {
+    shoulderFactor += (1 - shoulderFactor) * Math.min(1, dt*3);
+  }
+  maxSpeed *= shoulderFactor;
+
+  if(keys.gas)        speed += maxSpeed * 0.7 * dt;
+  else if(keys.brake) speed -= st.brk * maxSpeed * 0.6 * dt;
+  else                speed -= maxSpeed * 0.15 * dt;
+
+  speed = Math.max(0, Math.min(maxSpeed, speed));
+  distance += speed * dt * 0.1;
+  roadOffset += speed * dt * 1.2;
+
+  const targetSteer = (keys.right?1:0) - (keys.left?1:0);
+  steer += (targetSteer - steer) * Math.min(1, dt*10);
+  carX += steer * st.hnd * dt * 1.2;
+  carX = Math.max(-0.85, Math.min(0.85, carX));
+
+  // ===== МОНЕТЫ ЗА МЕТРЫ =====
+  // На АФК: 1 монета за 20 м. На остальных: 1 за 5 м.
+  const coinEvery = map.coinEvery || 5;
+  while(distance - lastCoinDistance >= coinEvery){
+    lastCoinDistance += coinEvery;
+    coinsThisRun++;
+    state.coins++;
+    state.totalCoins++;
+  }
+  document.getElementById("hudCoins").textContent = state.coins;
+  document.getElementById("hudDist").textContent = Math.floor(distance);
+
+  // ===== СПАВН =====
+  // На АФК препятствий нет — вообще не спавним.
+  if(map.obstacles && map.obstacles.length > 0){
+    if(Math.random() < speed * dt * 0.012 + 0.005){
+      spawnObstacle();
+    }
+  }
+
+  // ===== ОБНОВЛЕНИЕ ПРЕПЯТСТВИЙ =====
+  for(let i=obstacles.length-1;i>=0;i--){
+    const o = obstacles[i];
+    o.y += speed*dt*2.5 + 100*dt;
+
+    if(o.y > H*0.60 && o.y < H*0.84){
+      const carScreenX = W/2 + carX * W*0.35;
+      const obsScreenX = W/2 + o.x * W*0.35;
+      const hitDist = (W*0.055) + (o.size/200) * W*0.02;
+      if(Math.abs(carScreenX - obsScreenX) < hitDist){
+        endRace(true); return;
+      }
+    }
+    if(o.y > H+80) obstacles.splice(i,1);
+  }
+}
+
+function roundRect(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+
+function draw(){
+  const map = getSelectedMapData();
+  const car = CARS[state.selectedCar];
+
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, map.bg1);
+  grad.addColorStop(1, map.bg2);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,W,H);
+
+  ctx.fillStyle = "rgba(0,0,0,0.18)";
+  ctx.fillRect(0,0,W*0.15,H);
+  ctx.fillRect(W*0.85,0,W*0.15,H);
+
+  const roadW = W*0.7;
+  const roadX = (W-roadW)/2;
+  ctx.fillStyle = map.road;
+  ctx.fillRect(roadX,0,roadW,H);
+
+  ctx.strokeStyle = map.line;
+  ctx.lineWidth = 4;
+  ctx.setLineDash([30,30]);
+  ctx.lineDashOffset = -roadOffset % 60;
+  ctx.beginPath(); ctx.moveTo(W/2,0); ctx.lineTo(W/2,H); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = "rgba(255,255,255,0.7)";
+  ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(roadX,0); ctx.lineTo(roadX,H); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(roadX+roadW,0); ctx.lineTo(roadX+roadW,H); ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  obstacles.forEach(o=>{
+    const ox = W/2 + o.x * W*0.35;
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.beginPath();
+    ctx.ellipse(ox, o.y + o.size*0.45, o.size*0.55, o.size*0.18, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.font = o.size + "px serif";
+    ctx.fillText(o.emoji, ox, o.y);
+  });
+
+  const cx = W/2 + carX * W*0.35;
+  const cy = H*0.72;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(steer * 0.15);
+
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath(); ctx.ellipse(0,22,34,10,0,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle = car.color;
+  roundRect(ctx,-28,-38,56,76,10); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 2; ctx.stroke();
+
+  ctx.fillStyle = "rgba(180,220,255,0.85)";
+  roundRect(ctx,-18,-22,36,20,5); ctx.fill();
+
+  ctx.font = "26px serif";
+  ctx.fillText(car.emoji, 0, 6);
+  ctx.restore();
+
+  if(onShoulder){
+    ctx.fillStyle = "rgba(255,80,80,0.85)";
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("⚠ ОБОЧИНА — ЗАМЕДЛЕНИЕ", W/2, 70);
+  }
+
+  const st = getCarStats();
+  const maxSpeed = st.spd * 12 * map.speed;
+  const pct = maxSpeed>0? Math.min(1, speed/maxSpeed) : 0;
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.fillRect(W-30, H-220, 12, 100);
+  ctx.fillStyle = onShoulder? "#f55" : "#0f8";
+  ctx.fillRect(W-30, H-220 + (100 - pct*100), 12, pct*100);
+}
+
+/* ================= ИНИЦИАЛИЗАЦИЯ ================= */
+renderPanel();
+updateMenu();
+</script>
+</body>
+</html>
